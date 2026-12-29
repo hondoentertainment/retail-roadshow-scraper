@@ -9,18 +9,20 @@ Run the Modal scraper function locally for testing.
 - Modal CLI authenticated
 - Python 3.11 with modal installed
 
-## Run Local Test
+## Run the Tests
 
 ```powershell
-& "C:\Users\kyle\AppData\Local\Programs\Python\Python311\Scripts\modal.exe" run modal_scraper.py::scrape_roadshow --url "https://retailroadshow.com/example"
+pip install -r requirements-dev.txt
+playwright install chromium
+pytest
 ```
 
-## Test with Access Token
+## Run a Real Job
 
-For full testing with Google Drive integration, you'll need a valid OAuth access token:
+You need a Google OAuth access token with the scopes in `configure-oauth.md`. Only add `--accept-terms` after you have read the presentation's terms.
 
 ```powershell
-& "C:\Users\kyle\AppData\Local\Programs\Python\Python311\Scripts\modal.exe" run modal_scraper.py::scrape_roadshow --url "URL" --access-token "TOKEN"
+& "C:\Users\kyle\AppData\Local\Programs\Python\Python311\Scripts\modal.exe" run modal_scraper.py::scrape_roadshow --url "URL" --access-token "TOKEN" --accept-terms
 ```
 
 ## Check Logs

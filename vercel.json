@@ -1,8 +1,7 @@
 {
-    "rewrites": [
-        {
-            "source": "/api",
-            "destination": "/api/index.py"
-        }
-    ]
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "rewrites": [{ "source": "/api", "destination": "/api/index.py" }]
 }

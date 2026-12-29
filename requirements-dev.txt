@@ -1,0 +1,4 @@
+-r requirements.txt
+fastapi
+modal>=1,<2
+pytest

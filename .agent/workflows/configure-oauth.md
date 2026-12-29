@@ -29,9 +29,7 @@ description: Configure Google OAuth for the application
 
 ## Update Client ID in Code
 
-If the Client ID changes, update it in:
-- `index.html` line 364
-- `public/index.html` line 364
+If the Client ID changes, update `GOOGLE_CLIENT_ID` in `public/index.html`.
 
 ```javascript
 const GOOGLE_CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
