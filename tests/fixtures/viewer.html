@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!-- The structure roadshow/viewer.py expects: a terms dialog, a title, a small logo, slides and a Next button. -->
+<title>Acme Corp Roadshow</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+  #rrsViewMain { position: absolute; top: 120px; }
+  #next { position: absolute; top: 600px; }
+  #terms { position: fixed; inset: 0; z-index: 1; background: #fff; }
+</style>
+<div id="terms"><p>Do not copy or share this presentation.</p><button>I Agree</button></div>
+<img alt="Logo" width="120" height="40" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>">
+<h1>Acme Corp (NASDAQ: ACME)</h1>
+<div id="rrsViewMain" hidden><img alt="Slide" width="800" height="450"></div>
+<button id="next" hidden aria-label="Next">›</button>
+<script>
+  const options = new URLSearchParams(location.search);
+  const colors = ["crimson", "seagreen", "royalblue"];
+  const image = document.querySelector("#rrsViewMain img");
+  const next = document.querySelector("#next");
+  let current = 0;
+  const show = () => {
+    image.src = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='450'><rect width='800' height='450' fill='${colors[current]}'/></svg>`;
+    next.disabled = !options.has("loop") && current === colors.length - 1;
+  };
+  next.onclick = () => {
+    current = (current + 1) % colors.length;
+    setTimeout(show, 700); // Slower than one check, like a real transition.
+  };
+  document.querySelector("#terms button").onclick = () => {
+    document.querySelector("#terms").remove();
+    if (options.has("pdf")) {
+      document.body.insertAdjacentHTML("beforeend", `<a href="${options.get("pdf")}">Download PDF</a>`);
+    } else if (!options.has("empty")) {
+      document.querySelector("#rrsViewMain").hidden = next.hidden = false;
+      show();
+    }
+  };
+</script>

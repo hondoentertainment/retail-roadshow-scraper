@@ -1,8 +1,10 @@
-# Exclude heavy files from Vercel deployment
+# Vercel only needs public/ and api/. The rest runs on Modal or on your computer.
+.agent
+.github
 main.py
 modal_scraper.py
 requirements.txt
-__pycache__/
-*.pyc
-.git/
+requirements-dev.txt
+roadshow
+tests
 credentials.json

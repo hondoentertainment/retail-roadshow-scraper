@@ -1,76 +1,66 @@
 # RetailRoadshow Scraper
 
-Automation agent that scrapes slide decks from RetailRoadshow presentations and compiles them into Google Docs or uploads PDFs to Google Drive.
+Saves a RetailRoadshow presentation to your own Google Drive: the PDF when the site offers one, otherwise a Google Doc with every slide.
+
+**Check the terms first.** Roadshow presentations often limit copying and sharing. The tool never accepts a presentation's terms for you: you confirm that you have read and accept them, or it stops.
 
 ## Architecture
 
 ```
-┌─────────────────┐      ┌─────────────────┐      ┌─────────────────┐
-│  Vercel API     │ ──▶  │  Modal Backend  │ ──▶  │  Google Drive   │
-│  (Trigger)      │      │  (Playwright)   │      │  / Docs         │
-└─────────────────┘      └─────────────────┘      └─────────────────┘
+Web page (Vercel)  ->  api/index.py (Vercel)  ->  modal_scraper.py (Modal, runs the browser)  ->  your Google Drive
 ```
 
-- **Vercel**: Lightweight API endpoint to trigger scrapes
-- **Modal**: Runs Playwright browser automation (10-min timeout)
-- **Google**: Stores PDFs or creates Docs with embedded slides
+| Path | Purpose |
+|------|---------|
+| `public/index.html` | Sign-in, form and job progress |
+| `api/index.py` | Passes requests to Modal, and job state back |
+| `modal_scraper.py` | Modal endpoints and the background job |
+| `roadshow/viewer.py` | Reads the site. **The only file to change when the site's layout changes** |
+| `roadshow/google_files.py` | Saves to Drive and Docs |
+| `roadshow/links.py` | Address and ticker checks |
+| `main.py` | Command-line version |
 
-## Quick Start
+## Safety
 
-### 1. Deploy Modal Backend
+- Only `https` pages on `retailroadshow.com` are opened, including after redirects and for PDF links.
+- Every web request needs the user's own Google sign-in and saves only to that user's Drive. There is no shared account behind the site.
+- Google Docs can only insert images that anyone can open, so slides are public for the moment it takes to insert them. They are deleted straight after, even when the insert fails.
 
-```bash
-pip install modal
-modal token new
-modal deploy modal_scraper.py
-```
+## Setup
 
-Copy the webhook URL from Modal dashboard.
+1. **Modal backend**
 
-### 2. Deploy Vercel Frontend
+   ```bash
+   pip install modal
+   modal token new
+   modal deploy modal_scraper.py
+   ```
 
-```bash
-npm i -g vercel
-vercel
-```
+2. **Vercel site.** Run `vercel`, then set `MODAL_WEBHOOK_URL` to the webhook address Modal printed. The status address is worked out from it; set `MODAL_STATUS_URL` if yours does not follow the `...-webhook.modal.run` pattern.
 
-Set environment variable in Vercel dashboard:
-- `MODAL_WEBHOOK_URL` = your Modal webhook URL
+3. **Google sign-in.** Follow `.agent/workflows/configure-oauth.md`.
 
-### 3. Configure Google Credentials
+When both change, deploy Modal first and then the site.
 
-In Modal dashboard, create a secret named `google-credentials`:
-- `GOOGLE_CREDENTIALS_JSON` = base64-encoded credentials.json
+## Command line
 
-```bash
-base64 -i credentials.json
-```
+This uses a service account instead of your sign-in, with a Drive folder shared with that account:
 
-## API Usage
-
-**Trigger a scrape:**
-```bash
-curl -X POST https://your-app.vercel.app/api \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://retailroadshow.com/presentation/..."}'
-```
-
-**Response:**
-```json
-{
-  "status": "accepted",
-  "job": {"status": "queued", "job_id": "..."}
-}
-```
-
-## Local Development
-
-Run the standalone script directly:
 ```bash
 pip install -r requirements.txt
 playwright install chromium
-python main.py
+python main.py "https://www.retailroadshow.com/..." --folder FOLDER_ID --accept-terms
 ```
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+playwright install chromium
+pytest
+```
+
+The tests use a local copy of the viewer's structure and stand-ins for Google and Modal, so they send nothing out. They cannot tell you whether the live site has changed its layout.
 
 ## License
 

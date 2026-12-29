@@ -1,105 +1,80 @@
-"""
-Vercel Serverless API - Scrape Trigger Endpoint
+"""Vercel function that passes requests from the page to the Modal backend.
 
-This lightweight API receives scrape requests and triggers the Modal backend
-for heavy browser automation work.
+POST /api            starts a job
+GET  /api?job_id=ID  returns the job's state
+GET  /api            health check
 """
 
-import os
 import json
-from http.server import BaseHTTPRequestHandler
-import urllib.request
+import os
+import urllib.error
 import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler
+
+MAX_BODY_BYTES = 16_384
+FIELDS = ("url", "access_token", "drive_folder_id", "accept_terms")
+
+
+def status_address(webhook: str) -> str:
+    """Modal names both endpoints after their functions: ...-webhook.modal.run and ...-status.modal.run."""
+    return os.environ.get("MODAL_STATUS_URL") or webhook.replace("-webhook.", "-status.", 1)
 
 
 class handler(BaseHTTPRequestHandler):
-    """Vercel serverless function handler."""
+    def _reply(self, code: int, body: dict) -> None:
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _forward(self, request, success: int) -> None:
+        """Relays the backend's answer, including its reason for refusing a request."""
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                self._reply(success, json.loads(response.read()))
+        except urllib.error.HTTPError as error:
+            try:
+                message = json.loads(error.read())["detail"]
+            except (ValueError, KeyError, TypeError):
+                message = None
+            if isinstance(message, str) and 400 <= error.code < 500:
+                self._reply(error.code, {"error": message})
+            else:
+                self._reply(502, {"error": "The backend had a problem. Try again."})
+        except (OSError, ValueError):
+            self._reply(502, {"error": "The backend did not answer. Try again."})
+
+    def _webhook(self):
+        address = os.environ.get("MODAL_WEBHOOK_URL")
+        if not address:
+            self._reply(503, {"error": "The backend is not set up. Set MODAL_WEBHOOK_URL in Vercel."})
+        return address
 
     def do_GET(self):
-        """Health check endpoint."""
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.end_headers()
-        self.wfile.write(json.dumps({
-            "status": "ok",
-            "service": "RetailRoadshow Scraper API",
-            "endpoints": {
-                "POST /api": "Trigger scrape job",
-                "GET /api": "Health check"
-            }
-        }).encode())
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        job_id = query.get("job_id", [""])[0]
+        if not job_id:
+            return self._reply(200, {"status": "ok"})
+        webhook = self._webhook()
+        if webhook:
+            self._forward(status_address(webhook) + "?" + urllib.parse.urlencode({"job_id": job_id}), 200)
 
     def do_POST(self):
-        """Trigger a scrape job via Modal backend."""
         try:
-            # Parse request body
-            content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length).decode("utf-8")
-            data = json.loads(body) if body else {}
-
-            url = data.get("url")
-            if not url:
-                self.send_response(400)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({
-                    "error": "Missing 'url' in request body"
-                }).encode())
-                return
-
-            # Get Modal webhook URL from environment
-            modal_webhook = os.environ.get("MODAL_WEBHOOK_URL")
-            
-            if not modal_webhook:
-                # If no Modal backend configured, return instructions
-                self.send_response(503)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({
-                    "error": "Modal backend not configured",
-                    "setup": "Set MODAL_WEBHOOK_URL environment variable in Vercel"
-                }).encode())
-                return
-
-            # Trigger Modal scraper with user's access token and email
-            payload = json.dumps({
-                "url": url,
-                "drive_folder_id": data.get("drive_folder_id"),
-                "access_token": data.get("access_token"),  # User's Google OAuth token
-                "user_email": data.get("user_email")  # User's email for notification
-            }).encode()
-
-            req = urllib.request.Request(
-                modal_webhook,
-                data=payload,
-                headers={"Content-Type": "application/json"},
-                method="POST"
+            length = int(self.headers.get("Content-Length", 0))
+            if not 0 < length <= MAX_BODY_BYTES:
+                return self._reply(400, {"error": "Send a small JSON body."})
+            data = json.loads(self.rfile.read(length))
+        except ValueError:
+            return self._reply(400, {"error": "The body is not valid JSON."})
+        if not isinstance(data, dict):
+            return self._reply(400, {"error": "The body must be a JSON object."})
+        webhook = self._webhook()
+        if webhook:
+            payload = json.dumps({field: data.get(field) for field in FIELDS}).encode()
+            self._forward(
+                urllib.request.Request(webhook, data=payload, headers={"Content-Type": "application/json"}), 202
             )
-
-            with urllib.request.urlopen(req, timeout=10) as response:
-                result = json.loads(response.read().decode())
-
-            self.send_response(202)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({
-                "status": "accepted",
-                "message": "Scrape job triggered",
-                "job": result
-            }).encode())
-
-        except json.JSONDecodeError:
-            self.send_response(400)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({
-                "error": "Invalid JSON in request body"
-            }).encode())
-
-        except Exception as e:
-            self.send_response(500)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({
-                "error": str(e)
-            }).encode())
